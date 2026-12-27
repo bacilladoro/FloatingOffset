@@ -14,7 +14,7 @@ namespace FloatingOffset.Runtime
         /// <summary>
         /// Is the OffsetProcessor active on this game instance? (In a networked environment, this is true on the network server's instance, but false on all other instances)
         /// </summary>
-        public static bool ServerActive => OffsetBehaviour.manager.IsServerActive();
+        public static bool ServerActive => OffsetBehaviour.manager && OffsetBehaviour.manager.IsServerActive();
         /// <summary>
         /// Teleport the given view to the given position in space. Can only be called if the server on this instance is active.
         /// </summary>

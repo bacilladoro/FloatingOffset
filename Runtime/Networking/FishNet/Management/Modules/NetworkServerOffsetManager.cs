@@ -89,17 +89,14 @@ namespace FloatingOffset.Runtime.Example
 
         private void SetGameObjectVisible(GameObject gameObject, bool visible)
         {
-            Renderer[] renderers = gameObject.GetComponentsInChildren<Renderer>();
+            Renderer[] renderers = gameObject.GetComponentsInChildren<Renderer>(true);
 
             for (int j = 0; j < renderers.Length; j++)
             {
                 renderers[j].enabled = visible;
             }
 
-            if (gameObject.TryGetComponent(out Terrain terrain))
-            {
-                terrain.enabled = visible;
-            }
+            foreach (Terrain t in gameObject.GetComponentsInChildren<Terrain>(true)) t.enabled = visible;
         }
 
         private void OnLoadEnd(Scene[] loadedScenes)
@@ -108,11 +105,11 @@ namespace FloatingOffset.Runtime.Example
             {
                 if (logging)
                     Debug.Log($"Loaded scene {scene.HandleToHex()}");
+
+                SetSceneVisibility(scene, false); // All scenes should start invisible on the host, they only become visible when the host moves into them.
+
                 if (readyActions.Count > 0)
-                {
                     readyActions.Dequeue()(scene);
-                    SetSceneVisibility(scene, false); // All scenes should start invisible on the host, they only become visible when the host moves into them.
-                }
             }
             last_scene = default;
         }
@@ -187,22 +184,27 @@ namespace FloatingOffset.Runtime.Example
 
         public void TransferTo(IOffsetObject<Scene> offsetObject, Scene from, Scene to)
         {
-            Vector3d absoluteRealPos = sceneState.GetOffset(from) + offsetObject.GetEnginePosition();
+            if (offsetObject == null)
+            {
+                return;
+            }
 
+            Vector3d absoluteRealPos = sceneState.GetOffset(from) + offsetObject.GetEnginePosition();
             MonoBehaviour offsetMono = (MonoBehaviour)offsetObject;
+            bool isPlayer = offsetObject.IsPlayer();
 
             offsetObject.OnPreSceneTransfer();
 
             if (offsetMono.TryGetComponent(out NetworkObject nob))
             {
-                if (!nob.IsOwner && offsetObject.IsPlayer())
+                if (!nob.IsOwner && isPlayer && nob.Owner != null)
                 {
                     SceneLoadData to_sld = new SceneLoadData(to)
                     {
                         Options = Options
                     };
-                    InstanceFinder.SceneManager.LoadConnectionScenes(nob.Owner, to_sld); // Load the target scene on the client
-                    InstanceFinder.SceneManager.RemoveConnectionsFromScene(new FishNet.Connection.NetworkConnection[] { nob.Owner }, from);
+                    InstanceFinder.SceneManager.LoadConnectionScenes(nob.Owner, to_sld);
+                    InstanceFinder.SceneManager.RemoveConnectionsFromScene(new[] { nob.Owner }, from);
 
                     Vector3d toOffset = sceneState.GetOffset(to);
 
@@ -220,7 +222,6 @@ namespace FloatingOffset.Runtime.Example
                     nob.Owner.Broadcast(responseMsg);
                 }
 
-
                 // InstanceFinder.ServerManager.Objects.RebuildObservers();
             }
 
@@ -233,39 +234,35 @@ namespace FloatingOffset.Runtime.Example
             if (logging)
                 Debug.Log($"Transferred {offsetMono.name} from {from.HandleToHex()} {sceneState.GetOffset(from)} to {to.HandleToHex()} {sceneState.GetOffset(to)} ");
 
-
-
             Scene main_scene = localOffsetState.GetMainSceneKey();
 
             if (localOffsetState.IsMainView(offsetObject))
             {
                 if (logging)
-                    Debug.Log($"Hiding Scene {from.name}");
-                // Only update the total visibility of scenes when the main view changes between scenes.
+                    Debug.Log($"Hiding Scene {from.HandleToHex()}");
                 SetSceneVisibility(from, false);
 
                 if (logging)
-                    Debug.Log($"Showing Scene {to.name}");
+                    Debug.Log($"Showing Scene {to.HandleToHex()}");
                 SetSceneVisibility(to, true);
+                SetGameObjectVisible(offsetMono.gameObject, true);
             }
             else
             {
                 if (to == main_scene)
                 {
-                    SetGameObjectVisible(offsetMono.gameObject, true); // Non-main views become visible when entering the main view's scene.
+                    SetGameObjectVisible(offsetMono.gameObject, true);
                     if (logging)
-                        Debug.Log($"Showing object Scene {offsetMono.gameObject.name} because it entered main scene {main_scene.name}");
-
+                        Debug.Log($"Showing object {offsetMono.gameObject.name} because it entered main scene {main_scene.HandleToHex()}");
                 }
                 else
                 {
-                    SetGameObjectVisible(offsetMono.gameObject, false); // Non-main views become invisible when leaving the main view's scene.
+                    SetGameObjectVisible(offsetMono.gameObject, false);
                     if (logging)
-                        Debug.Log($"Hiding object Scene {offsetMono.gameObject.name} because it left main scene {main_scene.name}");
+                        Debug.Log($"Hiding object {offsetMono.gameObject.name} because it left main scene {main_scene.HandleToHex()}");
                 }
             }
         }
-
         /// <summary>
         /// Clone the given scene and clears it of OffsetViews. Calls the callback when done.
         /// </summary>

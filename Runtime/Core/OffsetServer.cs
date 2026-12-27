@@ -455,37 +455,44 @@ namespace FloatingOffset.Runtime
         }
         public bool TryTeleportTo(IOffsetObject<TSceneKey> offsetObject, Vector3d real_position)
         {
-            if (!HasScene(offsetObject.GetSceneKey()))
+            if (offsetObject == null || !HasScene(offsetObject.GetSceneKey()))
                 return false;
-                
+
             TSceneKey origin = offsetObject.GetSceneKey();
-
-            Vector3d origin_offset = scenes.HasScene(origin) ? scenes.GetOffset(origin) : Vector3d.zero; //teleports from zero-offset if teleporting from an unknown scene
-
             TSceneKey destination_scene = GetNearbyScene(real_position);
 
             bool request = scenes.HasScene(destination_scene);
 
-            if (request == false)
+            if (!request)
             {
                 request = RequestScene(source, real_position, out int found, target =>
-                    {
-                        // this only runs if we had to request a new scene and load it
-                        Transfer(offsetObject, origin, target);
-                        Vector3d target_offset = scenes.GetOffset(target);
-                        offsetObject.SetEnginePosition(real_position - target_offset);
-                        handler.UpdateOffset(scenes.GetScene(target));
-                    });
+                {
+                    // Re-read current scene in case it changed while loading
+                    TSceneKey currentScene = offsetObject.GetSceneKey();
+                    Transfer(offsetObject, currentScene, target);
+
+                    Vector3d target_offset = scenes.HasScene(target) ? scenes.GetOffset(target) : Vector3d.zero;
+                    offsetObject.SetEnginePosition(real_position - target_offset);
+                    handler.UpdateOffset(scenes.GetScene(target));
+                });
+
                 if (request)
                     destination_scene = scenes.GetSceneKeyAt(found);
             }
+
             if (request)
             {
-                //this runs if RequestScene immediately finds an empty scene
                 Transfer(offsetObject, origin, destination_scene);
-                offsetObject.SetEnginePosition(real_position - origin_offset); // Updates the position to match the original offset of the scene
-                handler.UpdateOffset(scenes.GetScene(destination_scene)); // Offsets the scene
+
+                // Use the destination scene's offset, not the origin scene's offset
+                Vector3d destination_offset = scenes.HasScene(destination_scene)
+                    ? scenes.GetOffset(destination_scene)
+                    : Vector3d.zero;
+
+                offsetObject.SetEnginePosition(real_position - destination_offset);
+                handler.UpdateOffset(scenes.GetScene(destination_scene));
             }
+
             return true;
         }
         /// <summary>

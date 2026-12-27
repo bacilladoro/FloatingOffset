@@ -163,8 +163,6 @@ namespace FloatingOffset.Runtime.Example
         {
             networkManager.ServerManager.OnServerConnectionState -= OnServerStateChange;
             networkManager.ClientManager.OnClientConnectionState -= OnClientStateChange;
-            networkManager.TimeManager.OnPreTick -= networkServerOffsetManager.Process;
-            networkManager.TimeManager.OnPrePhysicsSimulation -= networkServerOffsetManager.PhysicsTick;
             InstanceFinder.SceneManager.OnLoadEnd -= networkServerOffsetManager.OnLoadEnd;
         }
 
